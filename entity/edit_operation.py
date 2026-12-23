@@ -74,6 +74,10 @@ class EditOperation(ABC):
     def apply(self, text):
         """Return the text after this operation."""
 
+    @abstractmethod
+    def record(self, inserts, deleted):
+        """Note this change against the shared base text, for merging."""
+
 
 class InsertOperation(EditOperation):
     @property
@@ -83,6 +87,9 @@ class InsertOperation(EditOperation):
     def apply(self, text):
         pos = min(self.position_index, len(text))
         return text[:pos] + self.content + text[pos:]
+
+    def record(self, inserts, deleted):
+        inserts.append((self.position_index, self.session_id or 0, self.content))
 
 
 class DeleteOperation(EditOperation):
@@ -95,3 +102,7 @@ class DeleteOperation(EditOperation):
     def apply(self, text):
         pos = min(self.position_index, len(text))
         return text[:pos] + text[pos + len(self.content):]
+
+    def record(self, inserts, deleted):
+        start = self.position_index
+        deleted.update(range(start, start + len(self.content)))
