@@ -3,7 +3,7 @@ import time
 
 from dao.collab_space_service_impl import CollabSpaceServiceImpl
 from dao.pipeline import Pipeline
-from exception.errors import DocumentNotFoundError
+from exception.errors import DocumentNotFoundError, SessionExpiredError
 
 
 class MainModule:
@@ -64,7 +64,7 @@ class MainModule:
                     break
                 try:
                     actions.get(choice, lambda: print("Choose 1 to 5."))()
-                except (DocumentNotFoundError, ValueError, RuntimeError) as error:
+                except (DocumentNotFoundError, SessionExpiredError, ValueError, RuntimeError) as error:
                     print("Error:", error)
         except (KeyboardInterrupt, EOFError):
             print()
