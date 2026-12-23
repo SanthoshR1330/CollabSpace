@@ -16,7 +16,9 @@ class Pipeline:
         self.sweep_seconds = sweep_seconds
         self.latencies, self.inboxes, self.merged = [], {}, 0
         documents = list(service.texts)
-        self.sessions = [service.open_session(documents[i % len(documents)], i + 1)
+        # A database has real users; the in-memory demo can use any number
+        users = getattr(service, "user_ids", None) or list(range(1, editors + 1))
+        self.sessions = [service.open_session(documents[i % len(documents)], users[(i + i // len(documents)) % len(users)])
                          for i in range(editors)]
 
     def produce(self, session):

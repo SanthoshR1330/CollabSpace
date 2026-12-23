@@ -16,6 +16,7 @@ class InMemoryCollabSpaceService(ICollabSpaceService):
         self.texts = dict(documents or {})
         self.history = {d: [] for d in self.texts}   # one entry per merged batch
         self.sessions, self.locks, self.snapshots = {}, {}, {}
+        self.last_active = {}
         self.timeout = timeout
         self._ids = itertools.count(1)
         self._lock = threading.RLock()
@@ -87,6 +88,7 @@ class InMemoryCollabSpaceService(ICollabSpaceService):
                 op.applied_at = datetime.now()
                 op.record(inserts, deleted)
             self.history[document_id].append((inserts, deleted))
+            self.last_active[document_id] = datetime.now()
             return self.texts[document_id]
 
     def _rebase(self, op, missed_batches, text):
