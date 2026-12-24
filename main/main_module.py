@@ -59,7 +59,7 @@ class MainModule:
         try:
             self.dashboard()
             while True:
-                print("\n1 Dashboard  2 Edit (1 or 2 persons)  3 Show document  "
+                print("\n1 Dashboard  2 Edit (1 to 30 users)  3 Show document  "
                       "4 Save snapshot  5 Restore  6 Exit")
                 choice = input("Choice: ").strip()
                 if choice == "6":

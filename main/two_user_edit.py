@@ -50,18 +50,20 @@ def choose_document(service):
 
 
 def edit_document(service):
-    """One or two people edit the same document by hand."""
+    """1 to 30 users edit the same document by hand."""
     document_id = choose_document(service)
-    count = read_number("How many persons (1 or 2): ", 1, 2)
+    count = read_number("How many users (1 to 30): ", 1, 30)
     text = service.get_document_snapshot(document_id)
     version = service.version(document_id)
     print(f"Current text: {text}")
     show_numbered(text)
-    edits = [read_edit(name, text) for name in ["User A", "User B"][:count]]
+    edits = [read_edit(f"User {n}", text) for n in range(1, count + 1)]
 
     # Sessions open after typing, so slow typing cannot expire them
-    sessions = [service.open_session(document_id, user_id)
-                for user_id in service.user_ids[:count]]
+    # With more users than the database has, user IDs are reused
+    users = service.user_ids
+    sessions = [service.open_session(document_id, users[i % len(users)])
+                for i in range(count)]
     try:
         edits = [service.submit_operation(s.session_id, e) for s, e in zip(sessions, edits)]
         print("\nResult:", service.merge_batch(document_id, edits, [version] * count))
