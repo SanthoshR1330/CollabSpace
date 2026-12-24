@@ -94,7 +94,8 @@ def test_tc09_open_session_with_mocked_database():
     cursor = connection.cursor.return_value
     cursor.fetchall.side_effect = [[(1, "HELLO")], [(1,)]]   # documents, users
     cursor.fetchone.return_value = (7, datetime.now())
-    with patch.object(DBConnection, "get_connection", return_value=connection):
+    with patch.object(DBConnection, "get_connection", return_value=connection), \
+         patch.object(CollabSpaceServiceImpl, "_add_manual_documents", return_value={}):
         service = CollabSpaceServiceImpl()
         session = service.open_session(1, 1)
     inserts = [c for c in cursor.execute.call_args_list if "INSERT INTO [Session]" in c.args[0]]

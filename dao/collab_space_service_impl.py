@@ -8,6 +8,16 @@ from entity.session import Session
 from util.db_connection import DBConnection
 
 
+# Readable documents for editing by hand; the simulation leaves these alone
+MANUAL_DOCUMENTS = {
+    "Welcome": "HELLO",
+    "Meeting notes": "Team meeting on Monday",
+    "Shopping list": "Milk, Bread, Eggs",
+    "Project plan": "Design, build, test",
+    "Leave letter": "I need leave for one day",
+}
+
+
 class CollabSpaceServiceImpl(InMemoryCollabSpaceService):
     """Same rules as the in-memory service, with every change saved to SQL Server.
 
@@ -20,6 +30,7 @@ class CollabSpaceServiceImpl(InMemoryCollabSpaceService):
         CollabSpaceServiceImpl.connection = DBConnection.get_connection()
         super().__init__(self._load_documents())
         self.user_ids = self._load_user_ids()
+        self.manual_documents = self._add_manual_documents()
 
     def _load_documents(self):
         cursor = self.connection.cursor()
@@ -33,6 +44,25 @@ class CollabSpaceServiceImpl(InMemoryCollabSpaceService):
         cursor = self.connection.cursor()
         cursor.execute("SELECT UserID FROM [User] ORDER BY UserID")
         return [row[0] for row in cursor.fetchall()]
+
+    def _add_manual_documents(self):
+        """Create the hand-editing documents once. Returns {document_id: title}."""
+        found = {}
+        for title, content in MANUAL_DOCUMENTS.items():
+            with self._transaction() as cursor:
+                cursor.execute("SELECT TOP 1 DocumentID FROM [Document] WHERE Title = ?", title)
+                row = cursor.fetchone()
+                if row is None:
+                    cursor.execute(
+                        "INSERT INTO [Document](Title, OwnerID) "
+                        "OUTPUT INSERTED.DocumentID VALUES (?, ?)", title, self.user_ids[0])
+                    row = cursor.fetchone()
+                    cursor.execute(
+                        "INSERT INTO DocumentSnapshot(DocumentID, SnapshotContent) "
+                        "VALUES (?, ?)", row[0], content)
+                    self.texts[row[0]], self.history[row[0]] = content, []
+                found[row[0]] = title
+        return found
 
     @contextmanager
     def _transaction(self):
@@ -95,6 +125,13 @@ class CollabSpaceServiceImpl(InMemoryCollabSpaceService):
                 "SELECT TOP 10 SnapshotID, TakenAt FROM DocumentSnapshot "
                 "WHERE DocumentID = ? ORDER BY SnapshotID DESC", document_id)
             return [(row[0], row[1]) for row in cursor.fetchall()]
+
+    def snapshot_text(self, snapshot_id):
+        with self._lock:
+            cursor = self.connection.cursor()
+            cursor.execute("SELECT SnapshotContent FROM DocumentSnapshot WHERE SnapshotID = ?",
+                           snapshot_id)
+            return cursor.fetchone()[0]
 
     def take_snapshot(self, document_id):
         with self._lock:

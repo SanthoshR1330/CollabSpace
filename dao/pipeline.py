@@ -3,8 +3,10 @@ import random
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
+from datetime import datetime
 
 from entity.edit_operation import DeleteOperation, InsertOperation
+from exception.errors import SectionLockedError, SessionExpiredError
 
 
 class Pipeline:
@@ -12,10 +14,12 @@ class Pipeline:
         self.service = service
         self.events = queue.Queue(maxsize=1000)
         self.stop_event = threading.Event()
+        self.held = set()   # documents being edited by hand
         self.pool = ThreadPoolExecutor(max_workers=16)
         self.sweep_seconds = sweep_seconds
         self.latencies, self.inboxes, self.merged = [], {}, 0
-        documents = list(service.texts)
+        manual = getattr(service, "manual_documents", {})
+        documents = [d for d in service.texts if d not in manual]
         # A database has real users; the in-memory demo can use any number
         users = getattr(service, "user_ids", None) or list(range(1, editors + 1))
         self.sessions = [service.open_session(documents[i % len(documents)], users[(i + i // len(documents)) % len(users)])
@@ -23,6 +27,9 @@ class Pipeline:
 
     def produce(self, session):
         while not self.stop_event.wait(random.uniform(0.1, 0.4)):
+            if session.document_id in self.held:
+                session.last_seen_at = datetime.now()   # heartbeat while waiting
+                continue
             document_id = session.document_id
             version = self.service.version(document_id)
             text = self.service.get_document_snapshot(document_id)
@@ -32,7 +39,10 @@ class Pipeline:
             else:
                 op = InsertOperation(position_index=position, content=random.choice("abcde "))
             submitted = time.perf_counter()
-            self.service.submit_operation(session.session_id, op)
+            try:
+                self.service.submit_operation(session.session_id, op)
+            except (SessionExpiredError, SectionLockedError):
+                continue
             self.events.put((op, version, submitted))
 
     def consume(self):
